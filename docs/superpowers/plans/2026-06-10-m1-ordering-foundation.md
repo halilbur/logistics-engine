@@ -236,8 +236,8 @@ public class OutboxMessage
     public Guid Id { get; private set; }
     public string Type { get; private set; } = default!;
     public string Payload { get; private set; } = default!;
-    public DateTime OccurredAt { get; private set; }
-    public DateTime? ProcessedAt { get; private set; }
+    public DateTimeOffset OccurredAt { get; private set; }
+    public DateTimeOffset? ProcessedAt { get; private set; }
 
     private OutboxMessage() { } // EF Core
 
@@ -248,7 +248,7 @@ public class OutboxMessage
             Id = Guid.NewGuid(),
             Type = typeof(T).Name,
             Payload = JsonSerializer.Serialize(@event),
-            OccurredAt = DateTime.UtcNow,
+            OccurredAt = DateTimeOffset.UtcNow,
             ProcessedAt = null,
         };
     }
