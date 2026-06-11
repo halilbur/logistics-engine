@@ -12,11 +12,15 @@ Proje, tek solution içinde modüler monolith yaklaşımına yakın bir yapı ku
 Logistics.sln
 ├── compose.yaml
 ├── Directory.Packages.props
-└── src
-    ├── Logistics.Api
-    ├── Logistics.Modules.Ordering
-    ├── Logistics.Modules.Shipping
-    └── Logistics.Shared
+├── src
+│   ├── Logistics.Api
+│   ├── Logistics.Contracts
+│   ├── Logistics.Modules.Ordering
+│   ├── Logistics.Modules.Shipping
+│   └── Logistics.Shared
+└── tests
+    ├── Logistics.UnitTests
+    └── Logistics.IntegrationTests
 ```
 
 | Katman | Proje | Sorumluluk |
@@ -25,6 +29,8 @@ Logistics.sln
 | Ordering modülü | `src/Logistics.Modules.Ordering` | Sipariş domain modeli, `POST /api/orders` endpoint'i, MediatR handler'ı, EF Core DbContext ve migration |
 | Shipping modülü | `src/Logistics.Modules.Shipping` | Shipping domain ve DbContext iskeleti; API'ye bağlı olsa da endpoint/modül kaydı henüz yok |
 | Shared | `src/Logistics.Shared` | Ortak soyutlamalar; şu anda `IScopedService` marker interface'i içerir |
+| Contracts | `src/Logistics.Contracts` | Modüller arası paylaşılan olay sözleşmeleri (`OrderCreated`) |
+| Testler | `tests/Logistics.UnitTests`, `tests/Logistics.IntegrationTests` | Birim testleri ve Testcontainers tabanlı entegrasyon testleri |
 | Infrastructure | `compose.yaml` | PostgreSQL 16 Alpine servisi ve kalıcı volume tanımı |
 
 ### Mevcut Akış
@@ -50,7 +56,7 @@ POST /api/orders
 }
 ```
 
-Handler, `Order.Create(...)` ile siparişi oluşturur, kalemleri ekler ve `OrderingDbContext` üzerinden PostgreSQL'e kaydeder. Yanıt olarak oluşturulan `orderId` döner.
+Handler, `Order.Create(...)` ile siparişi oluşturur, kalemleri ekler ve aynı `SaveChangesAsync` çağrısında hem siparişi hem de bir `OrderCreated` outbox kaydını (`ordering.OutboxMessages`) atomik olarak PostgreSQL'e yazar. Yanıt olarak oluşturulan `orderId` döner.
 
 ### Veritabanı Şeması
 
@@ -60,6 +66,7 @@ Ordering modülü EF Core migration ile `ordering` şemasını oluşturur.
 | --- | --- |
 | `ordering.Orders` | Sipariş kimliği, müşteri kimliği, oluşturulma tarihi ve sipariş durumu |
 | `ordering.OrderItem` | Sipariş kalemleri; ürün, adet, fiyat ve sipariş ilişkisi |
+| `ordering.OutboxMessages` | Transactional outbox; olay tipi, JSON (`jsonb`) payload, oluşturulma ve işlenme zamanı (`ProcessedAt`, `IS NULL` üzerinde kısmi index) |
 
 Shipping modülü `shipping` şeması ve `Shipments` tablo eşlemesini içeren bir DbContext iskeletine sahiptir, ancak migration ve endpoint akışı henüz tamamlanmamıştır.
 
@@ -147,7 +154,22 @@ dotnet run --project src/Logistics.Api --launch-profile http
 
 Geliştirme profilinde Swagger UI `http://localhost:5078/swagger` adresinden açılır.
 
-> Not: `src/Logistics.Api/Program.cs` dosyasında middleware ve endpoint kayıtları yapılmış olsa da uygulama host'unun çalışması için `app.Run()` çağrısının bulunması gerekir. Bu çağrı eklenmeden API süreci HTTP isteklerini dinlemeye başlamaz.
+## Testler
+
+Çözüm iki test projesi içerir:
+
+- `tests/Logistics.UnitTests` — domain ve outbox davranışları için birim testleri.
+- `tests/Logistics.IntegrationTests` — Testcontainers ile gerçek bir PostgreSQL konteyneri başlatıp `POST /api/orders` akışını uçtan uca doğrulayan (sipariş + bir `OrderCreated` outbox kaydı) entegrasyon testleri.
+
+```powershell
+dotnet test Logistics.sln
+```
+
+> Entegrasyon testleri Testcontainers kullandığından **Docker'ın çalışıyor olması gerekir**. Docker kapalıyken yalnızca birim testlerini çalıştırmak için:
+>
+> ```powershell
+> dotnet test tests/Logistics.UnitTests/Logistics.UnitTests.csproj
+> ```
 
 ## Docker
 
@@ -164,15 +186,15 @@ docker compose up -d postgres
 - Paket sürümleri `Directory.Packages.props` üzerinden merkezi yönetilir.
 - Ordering migration geçmişi `ordering.__EFMigrationsHistory` tablosunda tutulacak şekilde yapılandırılmıştır.
 - `Logistics.Api.http` dosyasında bulunan `weatherforecast` isteği mevcut API koduyla eşleşmez; aktif endpoint `POST /api/orders` şeklindedir.
-- Test projesi bu repoda bulunmamaktadır.
+- Sipariş oluşturulurken `OrderCreated` olayı, sipariş ile **aynı transaction** içinde `ordering.OutboxMessages` tablosuna yazılır (transactional outbox).
+- Birim ve entegrasyon testleri `tests/` altında yer alır; entegrasyon testleri Testcontainers ile çalışır (bkz. Testler bölümü).
 
 ## Roadmap
 
-Bu roadmap, repoda mevcut klasörler, proje referansları ve kod iskeletleri üzerinden çıkarılmıştır:
+Ayrıntılı yol haritası `docs/ROADMAP.md` dosyasındadır. Kısa özet:
 
-- API bootstrap akışını tamamlamak için `app.Run()` çağrısını eklemek.
+- Outbox kayıtlarını Kafka'ya yayınlayan dispatcher ve Shipping tüketicisini eklemek (event-driven akış).
 - Ordering modülündeki hazır feature klasörleri için `CancelOrder` ve `GetOrderDetails` akışlarını uygulamak.
 - Shipping modülünü API startup akışına dahil etmek ve `CreateShipment`, `AssignCarrier`, `UpdateTracking` feature klasörlerini gerçek endpoint/handler koduyla tamamlamak.
 - Shipping modülü için EF Core migration oluşturmak.
 - `Logistics.Api.http` dosyasını mevcut endpointlerle uyumlu hale getirmek.
-- Sipariş oluşturma ve domain davranışları için test projeleri eklemek.

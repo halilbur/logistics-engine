@@ -28,6 +28,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Logistics.Modules.Ordering\Logistics.Modules.Ordering.csproj" />
     <ProjectReference Include="..\Logistics.Modules.Shipping\Logistics.Modules.Shipping.csproj" />
+    <ProjectReference Include="..\Logistics.Contracts\Logistics.Contracts.csproj" />
   </ItemGroup>
 
 </Project>
