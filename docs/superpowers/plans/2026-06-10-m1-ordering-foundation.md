@@ -431,6 +431,7 @@ Create `tests/Logistics.IntegrationTests/PlaceOrderTests.cs`:
 
 ```csharp
 using System.Net.Http.Json;
+using System.Text.Json;
 using Logistics.Contracts;
 using Logistics.Modules.Ordering.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -457,15 +458,19 @@ public class PlaceOrderTests : IClassFixture<OrderingApiFactory>
 
         var response = await client.PostAsJsonAsync("/api/orders", command);
         response.EnsureSuccessStatusCode();
+        var orderId = await response.Content.ReadFromJsonAsync<Guid>();
 
         using var scope = _factory.Services.CreateScope();
         var ctx = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
 
-        Assert.Equal(1, await ctx.Orders.CountAsync());
+        // Scope assertions to this order's id so the test stays correct as more
+        // order-placing tests share the same container/schema.
+        Assert.True(await ctx.Orders.AnyAsync(o => o.Id == orderId));
 
-        var outbox = await ctx.OutboxMessages.ToListAsync();
-        var message = Assert.Single(outbox);
-        Assert.Equal(nameof(OrderCreated), message.Type);
+        var messages = await ctx.OutboxMessages.ToListAsync();
+        var message = Assert.Single(messages, m =>
+            m.Type == nameof(OrderCreated) &&
+            JsonSerializer.Deserialize<OrderCreated>(m.Payload)!.OrderId == orderId);
         Assert.Null(message.ProcessedAt);
     }
 }
@@ -511,7 +516,9 @@ public class PlaceOrderHandler(OrderingDbContext db)
             OrderId: order.Id,
             CustomerId: order.CustomerId,
             OccurredAt: DateTimeOffset.UtcNow,
-            Items: request.Items
+            // Build from the persisted aggregate (order.Items), not the request, so the
+            // event always reflects what was actually stored.
+            Items: order.Items
                 .Select(i => new OrderCreatedItem(i.ProductId, i.Quantity, i.Price))
                 .ToList());
 
