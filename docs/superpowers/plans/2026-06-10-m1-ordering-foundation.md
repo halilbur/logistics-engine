@@ -107,7 +107,7 @@ public record OrderCreated(
     Guid EventId,
     Guid OrderId,
     Guid CustomerId,
-    DateTime OccurredAt,
+    DateTimeOffset OccurredAt,
     IReadOnlyList<OrderCreatedItem> Items);
 
 public record OrderCreatedItem(Guid ProductId, int Quantity, decimal Price);
@@ -197,7 +197,7 @@ public class OutboxMessageTests
             EventId: Guid.NewGuid(),
             OrderId: Guid.NewGuid(),
             CustomerId: Guid.NewGuid(),
-            OccurredAt: DateTime.UtcNow,
+            OccurredAt: DateTimeOffset.UtcNow,
             Items: new[] { new OrderCreatedItem(Guid.NewGuid(), 2, 49.90m) });
 
         var message = OutboxMessage.From(evt);
@@ -509,7 +509,7 @@ public class PlaceOrderHandler(OrderingDbContext db)
             EventId: Guid.NewGuid(),
             OrderId: order.Id,
             CustomerId: order.CustomerId,
-            OccurredAt: DateTime.UtcNow,
+            OccurredAt: DateTimeOffset.UtcNow,
             Items: request.Items
                 .Select(i => new OrderCreatedItem(i.ProductId, i.Quantity, i.Price))
                 .ToList());
