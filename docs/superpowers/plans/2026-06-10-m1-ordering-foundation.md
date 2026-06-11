@@ -309,8 +309,9 @@ public class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : Db
             builder.HasKey(m => m.Id);
             builder.Property(m => m.Type).IsRequired();
             builder.Property(m => m.Payload).HasColumnType("jsonb").IsRequired();
-            // Index supports the dispatcher's "unprocessed first" poll in plan 2.
-            builder.HasIndex(m => m.ProcessedAt);
+            // Partial index: the dispatcher only ever polls unprocessed rows.
+            builder.HasIndex(m => m.ProcessedAt)
+                .HasFilter("\"ProcessedAt\" IS NULL");
         });
     }
 }
