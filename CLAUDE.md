@@ -16,7 +16,7 @@ dotnet run --project src/Logistics.Api --launch-profile http
 docker compose up -d postgres
 ```
 
-Tests: `dotnet test Logistics.sln` is the convention, but **there are no test projects in the repo yet** — the command currently runs nothing. Add an xUnit project under `src/` (or a `tests/` dir) and reference it from the solution before relying on it.
+Tests: `dotnet test Logistics.sln` runs `tests/Logistics.UnitTests` (domain/outbox unit tests) and `tests/Logistics.IntegrationTests` (Testcontainers integration tests). **The integration tests require Docker running** — they start a real Postgres container. For unit tests only (no Docker): `dotnet test tests/Logistics.UnitTests/Logistics.UnitTests.csproj`.
 
 ### Database / EF Core migrations
 
@@ -80,7 +80,6 @@ Central Package Management: **all versions live in `Directory.Packages.props`**.
 
 ## Incomplete scaffolding (don't assume these work)
 
-- `Program.cs` has **no `app.Run()`** — the host is configured but never started, so the API does not currently serve requests. Add `app.Run();` as the last line to actually run it.
 - **Shipping is not wired**: `Logistics.Api` references the project, but there is no `AddShippingModule` / `MapShippingEndpoints`, no endpoints, and no migration. `ShippingDbContext` also has a copy-paste bug — its `DbSet<Shipment>` is named `Orders`.
 - `IScopedService` (in `Logistics.Shared`) + the `Scrutor` package references suggest a convention-based DI scan was intended, but **no `services.Scan(...)` call exists**. Handlers are currently discovered by MediatR, not Scrutor; implementing `IScopedService` has no effect yet.
 - `Logistics.Api.http` contains a stale `weatherforecast` request that doesn't match any real endpoint.
