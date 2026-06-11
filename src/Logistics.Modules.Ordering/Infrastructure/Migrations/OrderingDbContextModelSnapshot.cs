@@ -68,6 +68,34 @@ namespace Logistics.Modules.Ordering.Infrastructure.Migrations
                     b.ToTable("OrderItem", "ordering");
                 });
 
+            modelBuilder.Entity("Logistics.Modules.Ordering.Infrastructure.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProcessedAt")
+                        .HasFilter("\"ProcessedAt\" IS NULL");
+
+                    b.ToTable("OutboxMessages", "ordering");
+                });
+
             modelBuilder.Entity("Logistics.Modules.Ordering.Domain.OrderItem", b =>
                 {
                     b.HasOne("Logistics.Modules.Ordering.Domain.Order", null)
