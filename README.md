@@ -68,7 +68,7 @@ Ordering modülü EF Core migration ile `ordering` şemasını oluşturur.
 | `ordering.OrderItem` | Sipariş kalemleri; ürün, adet, fiyat ve sipariş ilişkisi |
 | `ordering.OutboxMessages` | Transactional outbox; olay tipi, JSON (`jsonb`) payload, oluşturulma ve işlenme zamanı (`ProcessedAt`, `IS NULL` üzerinde kısmi index) |
 
-Shipping modülü `shipping` şeması ve `Shipments` tablo eşlemesini içeren bir DbContext iskeletine sahiptir, ancak migration ve endpoint akışı henüz tamamlanmamıştır.
+Shipping modülü artık çalışır durumda: `InitialShipping` migration'ı `shipping` şemasında `Shipments` ve `ProcessedMessages` (idempotency inbox) tablolarını oluşturur; `orders.events` topic'ini idempotent şekilde tüketip her `OrderCreated` için bir `Shipment` yaratan bir consumer içerir (`Logistics.Worker.Shipping` host'u çalıştırır). HTTP endpoint'leri henüz yoktur.
 
 ## Tech Stack
 

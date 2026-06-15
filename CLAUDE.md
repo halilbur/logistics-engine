@@ -57,12 +57,14 @@ Kafka bootstrap servers are read from config key `Kafka:BootstrapServers`. The O
 
 Modular monolith (.NET 8) using **vertical slices**. One process, but business domains are isolated into separate projects under `src/`:
 
-- `Logistics.Api` — the only runnable host. Composes modules and owns cross-cutting infra (Swagger, `GlobalExceptionHandler`).
-- `Logistics.Modules.Ordering` — the one fully-wired domain (Order/OrderItem/Customer, `POST /api/orders`).
-- `Logistics.Modules.Shipping` — domain + `DbContext` skeleton only (see "Incomplete scaffolding").
+- `Logistics.Api` — the HTTP host (Swagger, `GlobalExceptionHandler`); composes the Ordering module and runs its outbox dispatcher.
+- `Logistics.Worker.Shipping` — background-only host (no HTTP) that runs the Shipping `orders.events` consumer.
+- `Logistics.Modules.Ordering` — Order/OrderItem/Customer, `POST /api/orders`, transactional outbox + dispatcher.
+- `Logistics.Modules.Shipping` — Shipment domain + `ProcessedMessages` inbox + idempotent `orders.events` consumer (see "Incomplete scaffolding").
+- `Logistics.Contracts` — cross-service event records (e.g. `OrderCreated`).
 - `Logistics.Shared` — cross-module abstractions (currently just the `IScopedService` marker).
 
-Dependencies flow one way: `Api` → modules → `Shared`. Modules do **not** reference each other.
+Dependencies flow one way: hosts (`Api`, `Worker.Shipping`) → modules → `Shared`/`Contracts`. Modules do **not** reference each other.
 
 ### Module registration pattern
 
