@@ -78,8 +78,12 @@ public class EventFlowApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
 
     public new async Task DisposeAsync()
     {
-        await _worker.StopAsync();
-        _worker.Dispose();
+        // Guard: if InitializeAsync threw before _worker was built, still tear down containers.
+        if (_worker is not null)
+        {
+            await _worker.StopAsync();
+            _worker.Dispose();
+        }
         await _kafka.DisposeAsync();
         await _db.DisposeAsync();
         await base.DisposeAsync();
