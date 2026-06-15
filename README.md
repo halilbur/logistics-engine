@@ -154,6 +154,69 @@ dotnet run --project src/Logistics.Api --launch-profile http
 
 Geliştirme profilinde Swagger UI `http://localhost:5078/swagger` adresinden açılır.
 
+## Event flow (thin spine): Order → Shipment
+
+Bu akış, bir siparişin Kafka üzerinden Shipping worker'ına ulaşmasını ve bir `Shipment` satırı oluşturulmasını kapsar.
+
+### 1. Bağımlılıkları başlat
+
+```powershell
+docker compose up -d postgres kafka
+```
+
+### 2. Bağlantı dizesini her terminalde ayarla
+
+`appsettings.json` dosyalarına bağlantı dizesi eklenmemiştir; ortam değişkeni ile sağlanması gerekir. **Aşağıdaki komutu her terminal oturumunda çalıştır:**
+
+```powershell
+$env:ConnectionStrings__Database="Host=localhost;Port=5432;Database=logistics_db;Username=logistics;Password=logistics"
+```
+
+### 3. Her iki şema için migration uygula
+
+**Ordering:**
+
+```powershell
+dotnet ef database update `
+  --project src/Logistics.Modules.Ordering `
+  --startup-project src/Logistics.Api `
+  --context OrderingDbContext
+```
+
+**Shipping:**
+
+```powershell
+dotnet ef database update `
+  --project src/Logistics.Modules.Shipping `
+  --startup-project src/Logistics.Worker.Shipping `
+  --context ShippingDbContext
+```
+
+### 4. İki host'u ayrı terminallerde çalıştır
+
+Her terminalde `ConnectionStrings__Database` ortam değişkenini ayarlamayı unutma.
+
+**Terminal 1 — API** (Kafka bootstrap `launchSettings.json`'dan `localhost:9092` olarak gelir):
+
+```powershell
+dotnet run --project src/Logistics.Api --launch-profile http
+```
+
+**Terminal 2 — Shipping Worker** (Kafka bootstrap `appsettings.json`'dan `localhost:9092` olarak gelir):
+
+```powershell
+dotnet run --project src/Logistics.Worker.Shipping
+```
+
+### 5. Uçtan uca akışı dene
+
+1. `http://localhost:5078/swagger` adresindeki Swagger UI üzerinden `POST /api/orders` isteği gönder.
+2. `shipping."Shipments"` tablosunda o `OrderId` için bir satır oluştuğunu gözlemle.
+
+Olay zinciri: Ordering outbox dispatcher → `orders.events` Kafka topic → Shipping idempotent consumer → `Shipment` kaydı.
+
+> **Not:** Akış şu an tek yönlüdür. Shipment sonucu olayı, saga compensation ve DLQ henüz uygulanmamıştır; bunlar bir sonraki artışta ele alınacaktır.
+
 ## Testler
 
 Çözüm iki test projesi içerir:

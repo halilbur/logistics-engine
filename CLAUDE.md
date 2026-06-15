@@ -12,8 +12,11 @@ dotnet build Logistics.sln
 # Run the API (Swagger UI at http://localhost:5078/swagger in Development)
 dotnet run --project src/Logistics.Api --launch-profile http
 
-# Start the PostgreSQL dependency (reads DB_USERNAME / DB_PASSWORD from a root .env)
-docker compose up -d postgres
+# Run the Shipping worker (consumes orders.events from Kafka, creates Shipments)
+dotnet run --project src/Logistics.Worker.Shipping
+
+# Start infrastructure dependencies (reads DB_USERNAME / DB_PASSWORD from a root .env)
+docker compose up -d postgres kafka
 ```
 
 Tests: `dotnet test Logistics.sln` runs `tests/Logistics.UnitTests` (domain/outbox unit tests) and `tests/Logistics.IntegrationTests` (Testcontainers integration tests). **The integration tests require Docker running** — they start a real Postgres container. For unit tests only (no Docker): `dotnet test tests/Logistics.UnitTests/Logistics.UnitTests.csproj`.
@@ -26,7 +29,9 @@ The API expects a connection string at `ConnectionStrings:Database`. Set it via 
 $env:ConnectionStrings__Database="Host=localhost;Port=5432;Database=logistics_db;Username=logistics;Password=logistics"
 ```
 
-Migrations live **inside each module**, but EF must be driven through the API as startup project (it owns the DI/config). Always pass all three flags:
+Migrations live **inside each module**. EF must be driven through the appropriate host as startup project (it owns DI/config). Always pass all three flags:
+
+**Ordering** (startup project: `Logistics.Api`):
 
 ```powershell
 dotnet ef database update `
@@ -35,7 +40,18 @@ dotnet ef database update `
   --context OrderingDbContext                  # required: there are multiple DbContexts
 ```
 
+**Shipping** (startup project: `Logistics.Worker.Shipping`):
+
+```powershell
+dotnet ef database update `
+  --project src/Logistics.Modules.Shipping `
+  --startup-project src/Logistics.Worker.Shipping `
+  --context ShippingDbContext
+```
+
 Use the same `--project` / `--startup-project` / `--context` triple for `migrations add`.
+
+Kafka bootstrap servers are read from config key `Kafka:BootstrapServers`. The Ordering outbox dispatcher only registers when that key is present in config — this keeps the Kafka-free `PlaceOrderTests` green (no key set, no dispatcher registered).
 
 ## Architecture
 
@@ -80,6 +96,6 @@ Central Package Management: **all versions live in `Directory.Packages.props`**.
 
 ## Incomplete scaffolding (don't assume these work)
 
-- **Shipping is not wired**: `Logistics.Api` references the project, but there is no `AddShippingModule` / `MapShippingEndpoints`, no endpoints, and no migration. `ShippingDbContext` also has a copy-paste bug — its `DbSet<Shipment>` is named `Orders`.
+- **Shipping worker is live (but HTTP endpoints are not)**: `Logistics.Worker.Shipping` is a standalone worker host. `ShippingDbContext` is fixed (`DbSet<Shipment>` was misnamed `Orders` — now correct). The `InitialShipping` migration creates the `shipping` schema with `Shipments` and `ProcessedMessages` (inbox) tables. An idempotent `orders.events` consumer creates a `Shipment` for each `OrderCreated` event. Still deferred: Shipping's own outbox + dispatcher, the `shipments.events` topic, the Ordering shipments-consumer + saga compensation, retry/DLQ, health checks, and observability.
 - `IScopedService` (in `Logistics.Shared`) + the `Scrutor` package references suggest a convention-based DI scan was intended, but **no `services.Scan(...)` call exists**. Handlers are currently discovered by MediatR, not Scrutor; implementing `IScopedService` has no effect yet.
 - `Logistics.Api.http` contains a stale `weatherforecast` request that doesn't match any real endpoint.
