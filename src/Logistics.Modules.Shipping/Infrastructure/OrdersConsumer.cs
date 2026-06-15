@@ -54,6 +54,11 @@ public class OrdersConsumer(
 
                 consumer.Commit(result);
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // Graceful shutdown — exit the loop cleanly (mirrors the Ordering dispatcher).
+                break;
+            }
             catch (Exception ex)
             {
                 // Thin spine: transient failures retry (offset NOT committed).
