@@ -1,3 +1,4 @@
+using Confluent.Kafka;
 using Logistics.Modules.Shipping.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -15,7 +16,19 @@ public static class ShippingModule
             options.UseNpgsql(connectionString, x =>
                 x.MigrationsHistoryTable("__EFMigrationsHistory", "shipping")));
 
-        // The orders consumer is wired in Task 5 (gated on Kafka:BootstrapServers).
+        var bootstrapServers = config["Kafka:BootstrapServers"];
+        if (!string.IsNullOrWhiteSpace(bootstrapServers))
+        {
+            services.AddSingleton(new ConsumerConfig
+            {
+                BootstrapServers = bootstrapServers,
+                GroupId = "shipping-orders",
+                AutoOffsetReset = AutoOffsetReset.Earliest,
+                EnableAutoCommit = false,
+            });
+
+            services.AddHostedService<OrdersConsumer>();
+        }
 
         return services;
     }
