@@ -14,11 +14,14 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.Kafka" />
+    <PackageReference Include="Confluent.Kafka" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Logistics.Api\Logistics.Api.csproj" />
+    <ProjectReference Include="..\..\src\Logistics.Worker.Shipping\Logistics.Worker.Shipping.csproj" />
   </ItemGroup>
 
   <ItemGroup>
