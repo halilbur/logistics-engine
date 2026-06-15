@@ -135,6 +135,12 @@ In `src/Logistics.Modules.Shipping/Logistics.Modules.Shipping.csproj`, add `Conf
     <PackageReference Include="Confluent.Kafka" />
 ```
 
+Also add a framework reference so the module can use `IConfiguration` / `config.GetConnectionString(...)` (Task 3) and `BackgroundService` / `AddHostedService` (Task 5). These types are **not** transitive through EF Core; the Ordering module already references `Microsoft.AspNetCore.App` for exactly this reason. Add this line inside the same package `ItemGroup`:
+
+```xml
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+```
+
 And add a `Logistics.Contracts` project reference (next to the existing `Logistics.Shared` reference):
 
 ```xml
@@ -414,6 +420,8 @@ Create `src/Logistics.Worker.Shipping/appsettings.json`:
 }
 ```
 
+> **Contingency (config not copied):** the Worker SDK includes `appsettings.json` in the build output by default. If a later `dotnet run --project src/Logistics.Worker.Shipping` cannot find the connection string, add `<Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />` to the Worker csproj — but **only if** it is not already being copied (an explicit include alongside the SDK default causes a duplicate-item build error). Verify during the Task 8 demo, not before.
+
 - [ ] **Step 5: Add the Worker project to the solution and build**
 
 ```bash
@@ -435,6 +443,8 @@ dotnet ef migrations add InitialShipping \
 ```
 
 Expected: a new `<timestamp>_InitialShipping.cs` + `ShippingDbContextModelSnapshot.cs` under `src/Logistics.Modules.Shipping/Infrastructure/Migrations/`.
+
+> **Contingency (design-time host):** this uses the default .NET 8 worker-host pattern, which normally resolves. If the command fails with a design-time / host-resolution error, add an `IDesignTimeDbContextFactory<ShippingDbContext>` to the Shipping module returning `new ShippingDbContext(new DbContextOptionsBuilder<ShippingDbContext>().UseNpgsql("Host=localhost;Port=5432;Database=logistics_db;Username=logistics;Password=logistics", x => x.MigrationsHistoryTable("__EFMigrationsHistory", "shipping")).Options)` (no Kafka needed at design time), then re-run.
 
 - [ ] **Step 7: Verify the migration creates both tables in the `shipping` schema**
 
