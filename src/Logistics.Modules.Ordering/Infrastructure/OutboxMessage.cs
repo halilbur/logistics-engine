@@ -34,4 +34,9 @@ public class OutboxMessage
             ProcessedAt = null,
         };
     }
+
+    public void MarkProcessed()
+    {
+        ProcessedAt = DateTimeOffset.UtcNow;
+    }
 }
